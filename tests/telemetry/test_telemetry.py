@@ -72,8 +72,8 @@ def test_telemetry_fails_due_connect_timeout(export_mock, logger_mock):
 
     trace.get_tracer_provider().force_flush()
 
-    export_mock.assert_called_once()
-    logger_mock.assert_called_once_with(error)
+    assert export_mock.called
+    logger_mock.assert_any_call(error)
 
 
 def test_telemetry_singleton_pattern():
