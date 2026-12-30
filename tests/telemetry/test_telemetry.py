@@ -5,8 +5,44 @@ import pytest
 
 from crewai import Agent, Crew, Task
 from crewai.telemetry import Telemetry
+from crewai.telemetry.telemetry import SafeOTLPSpanExporter
 
 from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+
+@pytest.fixture(scope="module", autouse=True)
+def isolated_tracer_provider():
+    """Run the telemetry tests with a dedicated tracer provider.
+
+    Spans created by other test modules are drained from the shared provider
+    before the tests run, and the dedicated provider uses a long export delay
+    so that only an explicit ``force_flush`` exports spans during a test.
+    """
+    previous_provider = trace.get_tracer_provider()
+    if hasattr(previous_provider, "force_flush"):
+        previous_provider.force_flush()
+
+    trace._TRACER_PROVIDER = None
+    trace._TRACER_PROVIDER_SET_ONCE._done = False
+
+    provider = TracerProvider()
+    provider.add_span_processor(
+        BatchSpanProcessor(
+            SafeOTLPSpanExporter(),
+            schedule_delay_millis=60_000,
+        )
+    )
+    trace.set_tracer_provider(provider)
+
+    yield
+
+    provider.shutdown()
+    trace._TRACER_PROVIDER = None
+    trace._TRACER_PROVIDER_SET_ONCE._done = False
+    if isinstance(previous_provider, TracerProvider):
+        trace.set_tracer_provider(previous_provider)
 
 
 @pytest.fixture(autouse=True)
